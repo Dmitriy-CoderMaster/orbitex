@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Particle Universe</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@300;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --ui-bg: rgba(5,5,15,.75);
+      --ui-border: rgba(255,255,255,.08);
+      --accent: #00f5d4;
+      --accent2: #f72585;
+      --text: #e2e8f0;
+      --mono: 'Space Mono', monospace;
+      --sans: 'Syne', sans-serif;
+    }
+
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #020208; }
+
+    canvas { display: block; position: fixed; inset: 0; cursor: crosshair; }
+
+    /* ── HUD Panel ── */
+    .hud {
+      position: fixed;
+      top: 24px; left: 24px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .hud-title {
+      font-family: var(--sans);
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: -0.5px;
+      text-shadow: 0 0 20px var(--accent);
+    }
+
+    .hud-sub {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: rgba(255,255,255,.35);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    /* ── Stats Panel ── */
+    .stats {
+      position: fixed;
+      bottom: 24px; left: 24px;
+      z-index: 10;
+      background: var(--ui-bg);
+      border: 1px solid var(--ui-border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .stat-row {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .stat {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .stat-val {
+      font-family: var(--mono);
+      font-size: 16px;
+      color: var(--text);
+    }
+
+    .stat-val.accent { color: var(--accent); }
+    .stat-val.accent2 { color: var(--accent2); }
+
+    .stat-key {
+      font-family: var(--mono);
+      font-size: 8px;
+      color: rgba(255,255,255,.3);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    /* ── Controls ── */
+    .controls {
+      position: fixed;
+      top: 24px; right: 24px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: flex-end;
+    }
+
+    .btn {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: 9px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--ui-border);
+      background: var(--ui-bg);
+      color: rgba(255,255,255,.6);
+      cursor: pointer;
+      backdrop-filter: blur(12px);
+      transition: all .2s;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      box-shadow: 0 0 14px rgba(0,245,212,.2);
+    }
+
+    .btn.active {
+      background: rgba(0,245,212,.12);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* ── Mode indicator ── */
+    .mode-badge {
+      position: fixed;
+      bottom: 24px; right: 24px;
+      z-index: 10;
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      padding: 6px 14px;
+      border-radius: 99px;
+      background: var(--ui-bg);
+      border: 1px solid var(--ui-border);
+      color: rgba(255,255,255,.3);
+      backdrop-filter: blur(12px);
+    }
+
+    /* ── Color slider ── */
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .slider-wrap label {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: rgba(255,255,255,.3);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 90px;
+      height: 3px;
+      background: rgba(255,255,255,.1);
+      border-radius: 99px;
+      outline: none;
+    }
+
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px; height: 13px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      box-shadow: 0 0 8px var(--accent);
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div class="hud">
+  <div class="hud-title">Particle Universe</div>
+  <div class="hud-sub">Move mouse · Click to explode</div>
+</div>
+
+<div class="controls">
+  <button class="btn active" id="btnAttr">Attract</button>
+  <button class="btn" id="btnRep">Repel</button>
+  <button class="btn" id="btnExp">Explode</button>
+  <button class="btn" id="btnClear">Clear</button>
+  <div class="slider-wrap">
+    <label>Count</label>
+    <input type="range" id="slCount" min="100" max="800" value="350" />
+  </div>
+  <div class="slider-wrap">
+    <label>Speed</label>
+    <input type="range" id="slSpeed" min="1" max="10" value="3" />
+  </div>
+  <div class="slider-wrap">
+    <label>Hue</label>
+    <input type="range" id="slHue" min="0" max="360" value="170" />
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat-row">
+    <div class="stat">
+      <div class="stat-val accent" id="stCount">350</div>
+      <div class="stat-key">Particles</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="stFPS">60</div>
+      <div class="stat-key">FPS</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val accent2" id="stMX">0</div>
+      <div class="stat-key">Mouse X</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val accent2" id="stMY">0</div>
+      <div class="stat-key">Mouse Y</div>
+    </div>
+  </div>
+</div>
+
+<div class="mode-badge" id="modeBadge">Mode · Attract</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.addEventListener('resize', () => {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+});
+
+/* ── Config ── */
+let config = {
+  count: 350,
+  speed: 3,
+  hue: 170,
+  mode: 'attract', // attract | repel | explode
+  mouse: { x: W/2, y: H/2, down: false },
+};
+
+/* ── Particle ── */
+class Particle {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.vx = (Math.random() - .5) * 1.5;
+    this.vy = (Math.random() - .5) * 1.5;
+    this.r = Math.random() * 2.2 + .6;
+    this.life = Math.random();       // 0..1
+    this.hueOffset = (Math.random() - .5) * 60;
+    this.trailX = [];
+    this.trailY = [];
+    this.trailLen = Math.floor(Math.random() * 8 + 4);
+  }
+
+  update() {
+    const mx = config.mouse.x, my = config.mouse.y;
+    const dx = mx - this.x, dy = my - this.y;
+    const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+    const force = Math.min(120 / (dist * dist), 2.5) * (config.speed / 3);
+    const nx = dx/dist, ny = dy/dist;
+
+    if (config.mode === 'attract') {
+      this.vx += nx * force;
+      this.vy += ny * force;
+    } else if (config.mode === 'repel') {
+      this.vx -= nx * force;
+      this.vy -= ny * force;
+    }
+
+    // damping
+    this.vx *= .96;
+    this.vy *= .96;
+
+    // clamp speed
+    const spd = Math.sqrt(this.vx*this.vx + this.vy*this.vy);
+    const maxSpd = 6 + config.speed;
+    if (spd > maxSpd) { this.vx = this.vx/spd*maxSpd; this.vy = this.vy/spd*maxSpd; }
+
+    // trail
+    this.trailX.unshift(this.x);
+    this.trailY.unshift(this.y);
+    if (this.trailX.length > this.trailLen) {
+      this.trailX.pop(); this.trailY.pop();
+    }
+
+    this.x += this.vx;
+    this.y += this.vy;
+
+    // wrap
+    if (this.x < -10) this.x = W+10;
+    if (this.x > W+10) this.x = -10;
+    if (this.y < -10) this.y = H+10;
+    if (this.y > H+10) this.y = -10;
+
+    // pulse life
+    this.life += .008;
+    if (this.life > 1) this.life = 0;
+  }
+
+  draw() {
+    const h = config.hue + this.hueOffset;
+    const spd = Math.sqrt(this.vx*this.vx + this.vy*this.vy);
+    const glow = Math.min(spd / 4, 1);
+    const alpha = .6 + .4 * Math.sin(this.life * Math.PI);
+
+    // trail
+    for (let i = 0; i < this.trailX.length; i++) {
+      const a = (1 - i / this.trailLen) * .25 * alpha;
+      ctx.beginPath();
+      ctx.arc(this.trailX[i], this.trailY[i], this.r * (1 - i/this.trailLen * .6), 0, Math.PI*2);
+      ctx.fillStyle = `hsla(${h},90%,65%,${a})`;
+      ctx.fill();
+    }
+
+    // core
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI*2);
+    ctx.fillStyle = `hsla(${h},90%,75%,${alpha})`;
+    ctx.fill();
+
+    // glow
+    if (glow > .15) {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.r * 3, 0, Math.PI*2);
+      const grd = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.r * 3);
+      grd.addColorStop(0, `hsla(${h},90%,65%,${glow * .35 * alpha})`);
+      grd.addColorStop(1, `hsla(${h},90%,65%,0)`);
+      ctx.fillStyle = grd;
+      ctx.fill();
+    }
+  }
+}
+
+/* ── Connection lines ── */
+function drawConnections(particles) {
+  const threshold = 90;
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i+1; j < particles.length; j++) {
+      const dx = particles[i].x - particles[j].x;
+      const dy = particles[i].y - particles[j].y;
+      const d = Math.sqrt(dx*dx + dy*dy);
+      if (d < threshold) {
+        const a = (1 - d/threshold) * .18;
+        const h = config.hue + (particles[i].hueOffset + particles[j].hueOffset) / 2;
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x, particles[i].y);
+        ctx.lineTo(particles[j].x, particles[j].y);
+        ctx.strokeStyle = `hsla(${h},80%,65%,${a})`;
+        ctx.lineWidth = .8;
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+/* ── Stars background ── */
+const stars = Array.from({length: 120}, () => ({
+  x: Math.random() * 1920,
+  y: Math.random() * 1080,
+  r: Math.random() * 1.2,
+  a: Math.random(),
+  da: (Math.random() - .5) * .005,
+}));
+
+function drawStars() {
+  for (const s of stars) {
+    s.a += s.da;
+    if (s.a <= 0 || s.a >= 1) s.da *= -1;
+    ctx.beginPath();
+    ctx.arc(s.x % W, s.y % H, s.r, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(255,255,255,${s.a * .5})`;
+    ctx.fill();
+  }
+}
+
+/* ── Particles pool ── */
+let particles = Array.from({length: config.count}, () => new Particle());
+
+function syncCount() {
+  const n = config.count;
+  while (particles.length < n) particles.push(new Particle());
+  if (particles.length > n) particles.length = n;
+}
+
+/* ── Explosion ── */
+function explode(cx, cy) {
+  for (const p of particles) {
+    const dx = p.x - cx, dy = p.y - cy;
+    const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+    const force = Math.min(600 / dist, 25);
+    p.vx += (dx/dist) * force;
+    p.vy += (dy/dist) * force;
+  }
+}
+
+/* ── FPS ── */
+let fps = 60, last = performance.now(), frames = 0;
+function calcFPS(now) {
+  frames++;
+  if (now - last >= 800) {
+    fps = Math.round(frames / (now - last) * 1000);
+    frames = 0; last = now;
+  }
+}
+
+/* ── Main loop ── */
+function loop(now) {
+  requestAnimationFrame(loop);
+  calcFPS(now);
+
+  // trail fade
+  ctx.fillStyle = 'rgba(2,2,8,.22)';
+  ctx.fillRect(0, 0, W, H);
+
+  drawStars();
+  drawConnections(particles);
+  for (const p of particles) { p.update(); p.draw(); }
+
+  // mouse glow
+  if (config.mode !== 'explode') {
+    const grd = ctx.createRadialGradient(
+      config.mouse.x, config.mouse.y, 0,
+      config.mouse.x, config.mouse.y, 120
+    );
+    grd.addColorStop(0, `hsla(${config.hue},90%,65%,.08)`);
+    grd.addColorStop(1, 'transparent');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // update stats
+  document.getElementById('stFPS').textContent = fps;
+  document.getElementById('stCount').textContent = particles.length;
+  document.getElementById('stMX').textContent = Math.round(config.mouse.x);
+  document.getElementById('stMY').textContent = Math.round(config.mouse.y);
+}
+
+requestAnimationFrame(loop);
+
+/* ── Events ── */
+canvas.addEventListener('mousemove', e => {
+  config.mouse.x = e.clientX;
+  config.mouse.y = e.clientY;
+});
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  config.mouse.x = e.touches[0].clientX;
+  config.mouse.y = e.touches[0].clientY;
+}, { passive: false });
+
+canvas.addEventListener('click', e => {
+  if (config.mode === 'explode' || e.shiftKey) {
+    explode(e.clientX, e.clientY);
+  }
+});
+
+/* ── Control buttons ── */
+const btnAttr  = document.getElementById('btnAttr');
+const btnRep   = document.getElementById('btnRep');
+const btnExp   = document.getElementById('btnExp');
+const btnClear = document.getElementById('btnClear');
+const badge    = document.getElementById('modeBadge');
+
+function setMode(m, label) {
+  config.mode = m;
+  badge.textContent = 'Mode · ' + label;
+  [btnAttr, btnRep, btnExp].forEach(b => b.classList.remove('active'));
+}
+
+btnAttr.addEventListener('click', () => { setMode('attract','Attract'); btnAttr.classList.add('active'); });
+btnRep.addEventListener('click',  () => { setMode('repel','Repel');   btnRep.classList.add('active'); });
+btnExp.addEventListener('click',  () => { setMode('explode','Explode'); btnExp.classList.add('active'); });
+btnClear.addEventListener('click', () => {
+  particles = Array.from({length: config.count}, () => new Particle());
+});
+
+document.getElementById('slCount').addEventListener('input', e => {
+  config.count = +e.target.value;
+  syncCount();
+});
+
+document.getElementById('slSpeed').addEventListener('input', e => {
+  config.speed = +e.target.value;
+});
+
+document.getElementById('slHue').addEventListener('input', e => {
+  config.hue = +e.target.value;
+});
+</script>
+</body>
+</html>
